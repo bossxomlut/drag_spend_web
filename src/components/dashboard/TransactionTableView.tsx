@@ -184,7 +184,12 @@ export const TransactionTableView = memo(function TransactionTableView({
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => onEdit(txn.id, "type", "expense")}
+                      onClick={() => {
+                        onEdit(txn.id, "type", "expense");
+                        if (effectiveType !== "expense") {
+                          onEdit(txn.id, "category_id", null);
+                        }
+                      }}
                       className={cn(
                         "px-2 py-0.5 rounded text-xs font-medium transition-colors",
                         effectiveType === "expense"
@@ -195,7 +200,12 @@ export const TransactionTableView = memo(function TransactionTableView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onEdit(txn.id, "type", "income")}
+                      onClick={() => {
+                        onEdit(txn.id, "type", "income");
+                        if (effectiveType !== "income") {
+                          onEdit(txn.id, "category_id", null);
+                        }
+                      }}
                       className={cn(
                         "px-2 py-0.5 rounded text-xs font-medium transition-colors",
                         effectiveType === "income"

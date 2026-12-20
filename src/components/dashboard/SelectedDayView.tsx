@@ -174,13 +174,13 @@ export function SelectedDayView() {
     try {
       const updates = Object.entries(draftEdits).map(([id, draft]) => {
         const txn = transactions.find((tr) => tr.id === id)!;
-        const amount =
-          draft.amount !== undefined ? parseCompact(draft.amount) : txn.amount;
         return updateTransaction.mutateAsync({
           id,
           date: txn.date,
           ...(draft.title !== undefined && { title: draft.title }),
-          amount,
+          ...(draft.amount !== undefined && {
+            amount: parseCompact(draft.amount),
+          }),
           ...(draft.type !== undefined && { type: draft.type }),
           ...(draft.category_id !== undefined && {
             category_id: draft.category_id,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import { useUpdateTransaction } from "@/hooks/useData";
 import { parseCompact } from "@/lib/currency";
@@ -44,18 +44,31 @@ export function EditTransactionDialog({
   const [note, setNote] = useState(transaction.note ?? "");
   const [createCatOpen, setCreateCatOpen] = useState(false);
 
+  useEffect(() => {
+    setTitle(transaction.title);
+    setAmount(String(transaction.amount));
+    setType(transaction.type);
+    setCategoryId(transaction.category_id);
+    setNote(transaction.note ?? "");
+  }, [transaction]);
+
   const filteredCategories = categories.filter((c) => c.type === type);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const parsedAmount = parseCompact(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+
     await updateTransaction.mutateAsync({
       id: transaction.id,
       date: transaction.date,
       title: title.trim(),
-      amount: parseCompact(amount),
+      amount: parsedAmount,
       type,
       category_id: categoryId,
-      note: note.trim() || undefined,
+      // `undefined` is omitted from Supabase's JSON payload, so it cannot
+      // clear an existing note. Send null explicitly when the input is empty.
+      note: note.trim() || null,
     });
     onOpenChange(false);
   }
@@ -125,6 +138,7 @@ export function EditTransactionDialog({
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder={t.txnAmountPlaceholder}
                 required
+                inputMode="decimal"
               />
               <p className="text-[11px] text-slate-400">{t.txnAmountHint}</p>
             </div>

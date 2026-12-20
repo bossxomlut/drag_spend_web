@@ -99,7 +99,7 @@ export interface UpdateTransactionPayload {
   amount?: number;
   category_id?: string | null;
   type?: TransactionType;
-  note?: string;
+  note?: string | null;
 }
 
 // ─── UI Types ────────────────────────────────────────────────

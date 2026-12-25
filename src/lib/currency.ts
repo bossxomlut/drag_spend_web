@@ -33,3 +33,11 @@ export function parseCompact(value: string): number {
   }
   return parseFloat(trimmed.replace(/[^0-9.]/g, "")) || 0;
 }
+
+export function isValidCompactAmount(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    /^\d+(\.\d+)?(k|m)?$/i.test(trimmed) &&
+    Number.isFinite(parseCompact(trimmed))
+  );
+}

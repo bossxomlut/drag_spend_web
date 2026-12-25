@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useState, useCallback } from "react";
+import { memo } from "react";
 import { Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isValidCompactAmount } from "@/lib/currency";
 import { useDashboardT } from "@/hooks/useDashboardT";
 import type { Transaction, Category, TransactionType } from "@/types";
 
@@ -23,16 +24,6 @@ interface Props {
     value: string | TransactionType | null,
   ) => void;
   onDelete: (args: { id: string; date: string }) => void;
-  onValidationChange?: (hasErrors: boolean) => void;
-}
-
-type FieldErrors = { amount?: string; title?: string };
-
-function isValidAmountInput(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return false;
-  // Allow: 0, 25k, 1.5m, 35000, 0k, 0m — reject letters/garbage
-  return /^\d+(\.\d+)?(k|m)?$/i.test(trimmed);
 }
 
 export const TransactionTableView = memo(function TransactionTableView({
@@ -41,46 +32,8 @@ export const TransactionTableView = memo(function TransactionTableView({
   drafts,
   onEdit,
   onDelete,
-  onValidationChange,
 }: Props) {
   const t = useDashboardT();
-  const [fieldErrors, setFieldErrors] = useState<Record<string, FieldErrors>>(
-    {},
-  );
-
-  const reportErrors = useCallback(
-    (next: Record<string, FieldErrors>) => {
-      const hasErrors = Object.values(next).some((e) => e.amount || e.title);
-      onValidationChange?.(hasErrors);
-    },
-    [onValidationChange],
-  );
-
-  const validateAmount = useCallback(
-    (id: string, raw: string) => {
-      const error = isValidAmountInput(raw) ? undefined : t.amountInvalidFormat;
-      setFieldErrors((prev) => {
-        const next = { ...prev, [id]: { ...prev[id], amount: error } };
-        if (!next[id].amount && !next[id].title) delete next[id];
-        reportErrors(next);
-        return next;
-      });
-    },
-    [t.amountInvalidFormat, reportErrors],
-  );
-
-  const validateTitle = useCallback(
-    (id: string, raw: string) => {
-      const error = raw.trim() ? undefined : t.titleRequired;
-      setFieldErrors((prev) => {
-        const next = { ...prev, [id]: { ...prev[id], title: error } };
-        if (!next[id].amount && !next[id].title) delete next[id];
-        reportErrors(next);
-        return next;
-      });
-    },
-    [t.titleRequired, reportErrors],
-  );
 
   if (transactions.length === 0) return null;
 
@@ -112,7 +65,16 @@ export const TransactionTableView = memo(function TransactionTableView({
               (c) => c.type === effectiveType,
             );
             const isDirtyRow = !!drafts[txn.id];
-            const errors = fieldErrors[txn.id] ?? {};
+            const errors = {
+              title:
+                draft.title !== undefined && !draft.title.trim()
+                  ? t.titleRequired
+                  : undefined,
+              amount:
+                draft.amount !== undefined && !isValidCompactAmount(draft.amount)
+                  ? t.amountInvalidFormat
+                  : undefined,
+            };
 
             return (
               <tr
@@ -128,11 +90,7 @@ export const TransactionTableView = memo(function TransactionTableView({
                   <input
                     type="text"
                     value={draft.title ?? txn.title}
-                    onChange={(e) => {
-                      onEdit(txn.id, "title", e.target.value);
-                      validateTitle(txn.id, e.target.value);
-                    }}
-                    onBlur={(e) => validateTitle(txn.id, e.target.value)}
+                    onChange={(e) => onEdit(txn.id, "title", e.target.value)}
                     className={cn(
                       "w-full bg-transparent border rounded px-1.5 py-1 text-sm text-foreground focus:outline-none focus:bg-background transition-colors",
                       errors.title
@@ -156,11 +114,7 @@ export const TransactionTableView = memo(function TransactionTableView({
                         ? draft.amount
                         : String(txn.amount)
                     }
-                    onChange={(e) => {
-                      onEdit(txn.id, "amount", e.target.value);
-                      validateAmount(txn.id, e.target.value);
-                    }}
-                    onBlur={(e) => validateAmount(txn.id, e.target.value)}
+                    onChange={(e) => onEdit(txn.id, "amount", e.target.value)}
                     placeholder={t.txnAmountPlaceholder}
                     className={cn(
                       "w-full bg-transparent border rounded px-1.5 py-1 text-sm font-semibold tabular-nums focus:outline-none focus:bg-background transition-colors",

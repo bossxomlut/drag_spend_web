@@ -27,7 +27,12 @@ import {
   useUpdateTransaction,
   useCloneTransaction,
 } from "@/hooks/useData";
-import { formatVND, formatCompact, parseCompact } from "@/lib/currency";
+import {
+  formatVND,
+  formatCompact,
+  parseCompact,
+  isValidCompactAmount,
+} from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,7 +88,16 @@ export function SelectedDayView() {
   const saveAsCard = useSaveTransactionAsCard();
   const updateTransaction = useUpdateTransaction();
   const handleDelete = useCallback(
-    (args: { id: string; date: string }) => deleteTransaction.mutate(args),
+    (args: { id: string; date: string }) =>
+      deleteTransaction.mutate(args, {
+        onSuccess: () => {
+          setDraftEdits((current) => {
+            const next = { ...current };
+            delete next[args.id];
+            return next;
+          });
+        },
+      }),
     [deleteTransaction],
   );
   const handleSave = useCallback(
@@ -111,9 +125,12 @@ export function SelectedDayView() {
   const [draftEdits, setDraftEdits] = useState<Record<string, DraftEdit>>({});
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [hasTableErrors, setHasTableErrors] = useState(false);
-
   const isDirty = Object.keys(draftEdits).length > 0;
+  const hasTableErrors = Object.values(draftEdits).some(
+    (draft) =>
+      (draft.title !== undefined && !draft.title.trim()) ||
+      (draft.amount !== undefined && !isValidCompactAmount(draft.amount)),
+  );
 
   // Clear drafts when navigating to another day
   useEffect(() => {
@@ -154,7 +171,8 @@ export function SelectedDayView() {
   async function handleSaveChanges() {
     // Hard validation before sending — catches any case reactive UI missed
     for (const [id, draft] of Object.entries(draftEdits)) {
-      const txn = transactions.find((tr) => tr.id === id)!;
+      const txn = transactions.find((tr) => tr.id === id);
+      if (!txn) continue;
       const effectiveTitle =
         draft.title !== undefined ? draft.title : txn.title;
       if (!effectiveTitle.trim()) {
@@ -163,7 +181,7 @@ export function SelectedDayView() {
       }
       if (
         draft.amount !== undefined &&
-        !/^\d+(\.\d+)?(k|m)?$/i.test(draft.amount.trim())
+        !isValidCompactAmount(draft.amount)
       ) {
         toast.error(t.amountInvalidFormat);
         return;
@@ -172,8 +190,10 @@ export function SelectedDayView() {
 
     setIsSaving(true);
     try {
-      const updates = Object.entries(draftEdits).map(([id, draft]) => {
-        const txn = transactions.find((tr) => tr.id === id)!;
+      const entries = Object.entries(draftEdits);
+      const updates = entries.map(async ([id, draft]) => {
+        const txn = transactions.find((tr) => tr.id === id);
+        if (!txn) return;
         return updateTransaction.mutateAsync({
           id,
           date: txn.date,
@@ -187,8 +207,17 @@ export function SelectedDayView() {
           }),
         });
       });
-      await Promise.all(updates);
-      setDraftEdits({});
+      const results = await Promise.allSettled(updates);
+      setDraftEdits((current) => {
+        const next = { ...current };
+        results.forEach((result, index) => {
+          const [id, draft] = entries[index];
+          if (result.status === "fulfilled" && next[id] === draft) {
+            delete next[id];
+          }
+        });
+        return next;
+      });
     } finally {
       setIsSaving(false);
     }
@@ -474,7 +503,6 @@ export function SelectedDayView() {
               drafts={draftEdits}
               onEdit={handleDraftEdit}
               onDelete={handleTableDelete}
-              onValidationChange={setHasTableErrors}
             />
             {transactions.length === 0 && (
               <p className="text-sm text-slate-400 dark:text-slate-500 text-center py-8">
